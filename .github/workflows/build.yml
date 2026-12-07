@@ -28,20 +28,26 @@ jobs:
             -destination 'generic/platform=iOS' \
             -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
-            clean build 2>&1 | tee build.log | grep -E "error:|warning: unre|BUILD" || true
-          test -d build/Build/Products/Release-iphoneos/Vyrel.app
+            clean build > build.log 2>&1 || { grep -E "error:" build.log | head -40; exit 1; }
+          tail -3 build.log
 
       - name: Package the IPA
         run: |
-          mkdir -p Payload
-          cp -R build/Build/Products/Release-iphoneos/Vyrel.app Payload/
-          zip -qr Vyrel.ipa Payload
+          APP=$(find build/Build/Products -maxdepth 3 -name "Vyrel.app" -type d | head -1)
+          echo "App found at: $APP"
+          if [ -z "$APP" ]; then echo "Vyrel.app was not built"; exit 1; fi
+          rm -rf Payload Vyrel.ipa
+          mkdir Payload
+          cp -R "$APP" Payload/Vyrel.app
+          /usr/bin/zip -qry Vyrel.ipa Payload
+          ls -la Vyrel.ipa
 
       - name: Upload the IPA
         uses: actions/upload-artifact@v4
         with:
           name: Vyrel-ipa
           path: Vyrel.ipa
+          if-no-files-found: error
 
       - name: Upload the build log
         if: always()
@@ -49,3 +55,4 @@ jobs:
         with:
           name: build-log
           path: build.log
+          if-no-files-found: ignore
